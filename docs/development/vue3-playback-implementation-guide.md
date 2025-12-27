@@ -22,32 +22,6 @@
 
 ---
 
-## ⚠️ 关于 Plyr 播放器的特别说明
-
-如果你目前使用的是 **Plyr**，在绝大多数情况下是可以**保留并继续使用**的，但需要进行适配。
-
-### 为什么可以保留？
-Plyr 本质上是对 HTML5 `<video>` 标签的一层 UI 封装。Jellyfin 的核心播放逻辑（HLS流处理、进度上报）是直接操作 `<video>` 元素或其数据源的，Plyr 不会干扰这一层。
-
-### 需要做的适配工作
-1.  **HLS 集成方式**:
-    不要直接把 m3u8 地址传给 Plyr 的 `source`。正确的做法是：
-    *   先用 `hls.js` 初始化并绑定到底层的 `<video>` 元素。
-    *   **然后再**初始化 Plyr 实例接管 UI。
-    *   *参考逻辑*: 查看官方 [Plyr + HLS.js 示例](https://github.com/sampotts/plyr#hlsjs)。
-
-2.  **事件监听**:
-    Plyr 会冒泡大部分原生 Video 事件。你可以直接监听 Plyr 实例的 `timeupdate`, `playing`, `pause` 事件来进行 Jellyfin 的状态上报。
-
-3.  **字幕处理**:
-    *   **VTT**: 可以直接通过 Plyr 的 `tracks` 配置传入，Plyr 的 UI 能很好地展示。
-    *   **ASS/SSA**: Plyr 无法原生渲染特效字幕。你需要禁用 Plyr 的默认字幕 UI，使用 `libass-wasm` 渲染到 Canvas 上，并将 Canvas 覆盖在 Plyr 的视频层之上。
-
-4.  **自定义按钮**:
-    Jellyfin 有一些特有功能（如“修改码率”、“媒体信息”）。你需要利用 Plyr 的 API 向控制栏添加自定义按钮来触发这些功能。
-
----
-
 ## 阶段二：获取播放信息 (Playback Info)
 
 拿着设备画像和视频 ID，向服务器询问播放策略。
@@ -88,6 +62,12 @@ Plyr 本质上是对 HTML5 `<video>` 标签的一层 UI 封装。Jellyfin 的核
 ### 💡 Vue 3 实现建议
 不要将播放逻辑写在组件的 `setup` 里，而是封装成 `usePlayerControl(videoElement)`。利用 Vue 的 `ref` 获取 DOM 元素传递给 hls.js。
 
+如果你使用 **Plyr**，请注意：
+1.  不要将 m3u8 直接传给 Plyr 的 `source`。
+2.  必须先初始化 `hls.js` 并 `attachMedia` 到 `<video>` 标签。
+3.  **最后** 再实例化 `new Plyr(videoElement)` 接管 UI。
+4.  参考 [Plyr 官方 HLS 集成示例](https://github.com/sampotts/plyr#hlsjs)。
+
 ---
 
 ## 阶段四：播放进度与状态上报 (Session Reporting)
@@ -122,10 +102,13 @@ Plyr 本质上是对 HTML5 `<video>` 标签的一层 UI 封装。Jellyfin 的核
 2.  支持 ASS/SSA 字幕（WebAssembly 渲染）。
 3.  支持字幕轨道切换。
 
-### 📂 参考源码
-*   **字幕逻辑**: `src/plugins/htmlVideoPlayer/plugin.js`
-    *   *重点函数*: `setSubtitleStreamIndex`, `renderSsaAss` (第 1270 行), `renderTracksEvents`。
-    *   *外部库*: 源码中使用了 `SubtitlesOctopus` (即 `libass-wasm`)。你需要研究它是如何被动态加载并绑定到 Video 元素上的。
+### 💡 Vue 3 实现建议
+对于 **Plyr** 用户：
+*   **VTT**: Plyr 原生支持很好，只需将字幕轨道的 URL 构建成 `<track>` 标签格式配置给 Plyr 即可。
+*   **ASS/SSA**: Plyr 无法原生渲染。你需要：
+    1.  禁用 Plyr 的默认字幕 UI。
+    2.  创建一个绝对定位的 Canvas 覆盖在 Plyr 容器上方。
+    3.  使用 `libass-wasm` 将字幕绘制在这个 Canvas 上。
 
 ---
 
